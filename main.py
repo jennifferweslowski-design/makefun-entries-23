@@ -1,104 +1,52 @@
-"""Sum of divisors for up to 128 integers below 2^62.
+"""Multi-source Dijkstra over up to 32 weighted directed road networks.
 
-Small factors are stripped by trial division; what remains is split with
-a deterministic Miller-Rabin test plus Pollard's rho, then the divisor
-sum is built from the prime factorisation.
+For each map, print how many nodes the nearest dispatch hub can reach
+and the sum of those shortest distances.
 """
 
 import glob
+import heapq
 import os
 import sys
-from functools import lru_cache
-from math import gcd
-
-SMALL_PRIMES = [
-    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61,
-    67, 71, 73, 79, 83, 89, 97,
-]
-# Deterministic Miller-Rabin bases for n < 3.3e24, covering our range.
-BASES = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
-
-
-@lru_cache(maxsize=None)
-def is_prime(n):
-    if n < 2:
-        return False
-    for p in SMALL_PRIMES:
-        if n % p == 0:
-            return n == p
-    d = n - 1
-    r = 0
-    while d % 2 == 0:
-        d //= 2
-        r += 1
-    for a in BASES:
-        x = pow(a, d, n)
-        if x == 1 or x == n - 1:
-            continue
-        for _ in range(r - 1):
-            x = x * x % n
-            if x == n - 1:
-                break
-        else:
-            return False
-    return True
-
-
-def pollard(n):
-    if n % 2 == 0:
-        return 2
-    if n % 3 == 0:
-        return 3
-    seed = 88172645463325252 % n
-    while True:
-        seed = (seed * 6364136223846793005 + 1442695040888963407) % (1 << 64)
-        c = seed % (n - 1) + 1
-        x = seed % n
-        y = x
-        d = 1
-        while d == 1:
-            x = (x * x + c) % n
-            y = (y * y + c) % n
-            y = (y * y + c) % n
-            d = gcd(abs(x - y), n)
-        if d != n:
-            return d
-
-
-def factor_into(n, counts):
-    if n == 1:
-        return
-    if is_prime(n):
-        counts[n] = counts.get(n, 0) + 1
-        return
-    d = pollard(n)
-    factor_into(d, counts)
-    factor_into(n // d, counts)
-
-
-def divisor_sum(x):
-    counts = {}
-    rest = x
-    for p in SMALL_PRIMES:
-        if p * p > rest:
-            break
-        while rest % p == 0:
-            counts[p] = counts.get(p, 0) + 1
-            rest //= p
-    if rest > 1:
-        factor_into(rest, counts)
-    total = 1
-    for p, e in counts.items():
-        total *= (pow(p, e + 1) - 1) // (p - 1)
-    return total
 
 
 def solve(data):
     nums = list(map(int, data.split()))
     if not nums:
         return ""
-    values = nums[1:1 + nums[0]]
-    return "\n".join(str(divisor_sum(v)) for v in values) + "\n"
+    pos = 1
+    out_lines = []
+    for _ in range(nums[0]):
+        n, m, s = nums[pos], nums[pos + 1], nums[pos + 2]
+        pos += 3
+        hubs = nums[pos:pos + s]
+        pos += s
+        graph = [[] for _ in range(n)]
+        for _ in range(m):
+            u, v, w = nums[pos], nums[pos + 1], nums[pos + 2]
+            pos += 3
+            graph[u].append((v, w))
+        dist = [-1] * n
+        heap = []
+        for hub in hubs:
+            if dist[hub] != 0:
+                dist[hub] = 0
+                heap.append((0, hub))
+        heapq.heapify(heap)
+        pop = heapq.heappop
+        push = heapq.heappush
+        while heap:
+            d, u = pop(heap)
+            if d != dist[u]:
+                continue
+            for v, w in graph[u]:
+                nd = d + w
+                if dist[v] < 0 or nd < dist[v]:
+                    dist[v] = nd
+                    push(heap, (nd, v))
+        reached = [d for d in dist if d >= 0]
+        out_lines.append(f"{len(reached)} {sum(reached)}")
+    return "\n".join(out_lines) + "\n"
 
 
 def main():
